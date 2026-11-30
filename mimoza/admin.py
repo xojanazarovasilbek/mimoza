@@ -15,6 +15,7 @@ from .models import (
     PaymentTransaction,
     Product,
     ProductComment,
+    ProductImage,
     ProductLike,
     StaffProfile,
     Story,
@@ -27,6 +28,11 @@ class CategoryAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('name',)}
 
 
+class ProductImageInline(admin.TabularInline):
+    model = ProductImage
+    extra = 1
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = ('name', 'category', 'price', 'stock_quantity', 'video_preview', 'in_stock', 'is_featured')
@@ -34,6 +40,7 @@ class ProductAdmin(admin.ModelAdmin):
     search_fields = ('name', 'description')
     list_editable = ('price', 'in_stock')
     prepopulated_fields = {'slug': ('name',)}
+    inlines = (ProductImageInline,)
     fieldsets = (
         ('Asosiy ma’lumotlar', {
             'fields': ('name', 'slug', 'category', 'description', 'price', 'old_price'),

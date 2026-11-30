@@ -95,6 +95,14 @@ class AdminCategory {
       AdminCategory(_int(json, 'id'), _string(json, 'name'));
 }
 
+class AdminProductImage {
+  const AdminProductImage(this.id, this.url);
+  final int id;
+  final String url;
+  factory AdminProductImage.fromJson(Map<String, dynamic> json) =>
+      AdminProductImage(_int(json, 'id'), _string(json, 'url'));
+}
+
 class AdminProduct {
   const AdminProduct({
     required this.id,
@@ -113,12 +121,14 @@ class AdminProduct {
     required this.inStock,
     required this.featured,
     required this.version,
+    this.galleryImages = const [],
   });
   final int id, categoryId, price, quantity;
   final int? oldPrice;
   final String name, slug, category, description, imageUrl, videoUrl;
   final String version;
   final bool hasImage, hasVideo, inStock, featured;
+  final List<AdminProductImage> galleryImages;
   factory AdminProduct.fromJson(Map<String, dynamic> json) => AdminProduct(
     id: _int(json, 'id'),
     name: _string(json, 'name'),
@@ -136,19 +146,29 @@ class AdminProduct {
     inStock: _bool(json, 'in_stock'),
     featured: _bool(json, 'is_featured'),
     version: _string(json, 'version'),
+    galleryImages: json['gallery_images'] == null
+        ? const []
+        : _list(json, 'gallery_images', AdminProductImage.fromJson),
   );
 }
 
 class AdminProductsPage {
-  const AdminProductsPage(this.products, this.categories, this.hasNext);
+  const AdminProductsPage(
+    this.products,
+    this.categories,
+    this.hasNext,
+    this.gallerySupported,
+  );
   final List<AdminProduct> products;
   final List<AdminCategory> categories;
   final bool hasNext;
+  final bool gallerySupported;
   factory AdminProductsPage.fromJson(Map<String, dynamic> json) =>
       AdminProductsPage(
         _list(json, 'products', AdminProduct.fromJson),
         _list(json, 'categories', AdminCategory.fromJson),
         _bool(json, 'has_next'),
+        json['gallery_supported'] == true,
       );
 }
 

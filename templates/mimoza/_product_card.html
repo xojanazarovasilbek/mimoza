@@ -1,21 +1,24 @@
 <article class="product-card">
+    <div class="product-media">
     <a href="{% url 'product_detail' product.slug %}" class="product-image">
-        {% if product.video %}
+        {% if product.display_image_url %}
+        <img src="{{ product.display_image_url }}" alt="{{ product.name }}">
+        {% elif product.video %}
         <video muted loop preload="metadata">
             <source src="{{ product.video.url }}">
         </video>
         {% elif product.video_url %}
         <div class="image-placeholder">VIDEO · MIMOZA</div>
-        {% elif product.image %}
-        <img src="{{ product.image.url }}" alt="{{ product.name }}">
-        {% elif product.image_url %}
-        <img src="{{ product.image_url }}" alt="{{ product.name }}">
         {% else %}
         <div class="image-placeholder">MIMOZA</div>
         {% endif %}
         {% if product.is_featured %}<span class="product-badge">MIMOZA TANLOVI</span>{% endif %}
         <span class="product-image-arrow" aria-hidden="true">↗</span>
     </a>
+    {% if product.video or product.video_url %}
+    <a class="product-video-link" href="{% url 'product_detail' product.slug %}#product-video">▶ Video ko‘rish</a>
+    {% endif %}
+    </div>
     <div class="product-info">
         <p class="category"><span></span>{{ product.category.name }}</p>
         <h3><a href="{% url 'product_detail' product.slug %}">{{ product.name }}</a></h3>

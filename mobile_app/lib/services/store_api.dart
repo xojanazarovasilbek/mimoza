@@ -220,6 +220,7 @@ class StoreApi {
     required Map<String, String> fields,
     String? imagePath,
     String? videoPath,
+    List<String> galleryPaths = const [],
   }) async {
     final request = http.MultipartRequest(
       'POST',
@@ -239,6 +240,11 @@ class StoreApi {
       if (videoPath != null) {
         request.files.add(
           await http.MultipartFile.fromPath('video', videoPath),
+        );
+      }
+      for (final path in galleryPaths) {
+        request.files.add(
+          await http.MultipartFile.fromPath('gallery_images', path),
         );
       }
     } on FileSystemException {

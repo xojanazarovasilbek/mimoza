@@ -10,6 +10,7 @@ import 'package:mimoza_mobile/services/store_api.dart';
 import 'package:mimoza_mobile/services/token_store.dart';
 import 'package:mimoza_mobile/state/account_controller.dart';
 import 'package:mimoza_mobile/state/cart_model.dart';
+import 'package:mimoza_mobile/widgets/product_image.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 Map<String, dynamic> _product(int id, {bool embed = false}) => {
@@ -20,7 +21,7 @@ Map<String, dynamic> _product(int id, {bool embed = false}) => {
   'description': '',
   'price': 250000,
   'stock_quantity': 1,
-  'image_url': '',
+  'image_url': 'https://example.test/flower$id.webp',
   'video_url': embed
       ? 'https://example.test/embed/$id'
       : 'https://example.test/video$id.mp4',
@@ -68,6 +69,7 @@ void main() {
     await tester.pumpWidget(screen(true));
     await tester.pumpAndSettle();
     expect(find.text('Video gul 1'), findsOneWidget);
+    expect(find.byType(ProductImage), findsNothing);
     expect(player.played, 1);
     expect(find.byTooltip('To‘xtatish'), findsOneWidget);
 
@@ -84,6 +86,7 @@ void main() {
     await tester.drag(find.byType(PageView), const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Video gul 2'), findsOneWidget);
+    expect(find.byType(ProductImage), findsNothing);
     expect(find.text('Videoni ochish'), findsOneWidget);
     expect(player.paused, greaterThan(pausesBeforeSwipe));
   });

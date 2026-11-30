@@ -19,6 +19,17 @@ for production.
 
 Install Python dependencies and FFmpeg, create the PostgreSQL database, and
 create the service environment file with permissions `600`.
+The shuffled mobile Reels feed requires PostgreSQL's `pgcrypto` extension.
+Have a database administrator enable it in the application database:
+
+```bash
+sudo -u postgres psql -d DATABASE_NAME -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto;'
+```
+
+In production Django does not serve local uploaded media. The documented R2
+storage must expose video files over HTTPS; if a deployment instead uses local
+media storage, its reverse proxy must serve the appropriate media paths with
+read access, including HTTP byte-range requests for video playback.
 
 If the existing SQLite database has products, orders, or customer data, export
 it on the source machine (PowerShell), then transfer the fixture securely:

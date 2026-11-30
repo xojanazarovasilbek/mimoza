@@ -24,6 +24,7 @@ class ProductDetailScreen extends StatefulWidget {
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   late Future<Product> _product;
+  int _imageIndex = 0;
 
   @override
   void initState() {
@@ -71,6 +72,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           }
 
           final product = snapshot.data!;
+          final images = [
+            if (product.imageUrl.isNotEmpty) product.imageUrl,
+            ...product.imageUrls.where((url) => url != product.imageUrl),
+          ];
           return Column(
             children: [
               Expanded(
@@ -79,8 +84,25 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   children: [
                     AspectRatio(
                       aspectRatio: 1,
-                      child: ProductImage(url: product.imageUrl),
+                      child: images.length <= 1
+                          ? ProductImage(
+                              url: images.isEmpty ? '' : images.first,
+                            )
+                          : PageView.builder(
+                              itemCount: images.length,
+                              onPageChanged: (index) =>
+                                  setState(() => _imageIndex = index),
+                              itemBuilder: (context, index) =>
+                                  ProductImage(url: images[index]),
+                            ),
                     ),
+                    if (images.length > 1)
+                      Center(
+                        child: Text(
+                          '${_imageIndex + 1} / ${images.length}',
+                          style: const TextStyle(color: mimozaCream),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
                       child: Text(

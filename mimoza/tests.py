@@ -58,6 +58,58 @@ class StoreTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '101 qizil atirgul')
 
+    def test_home_category_links_filter_the_catalog(self):
+        response = self.client.get(reverse('home'))
+        self.assertContains(response, f'{reverse("catalog")}?category={self.category.slug}')
+        self.assertContains(response, self.category.name)
+        filtered = self.client.get(reverse('catalog'), {'category': self.category.slug})
+        self.assertContains(filtered, self.product.name)
+
+    def test_product_card_shows_image_and_links_to_video(self):
+        self.product.image = 'products/images/rose.webp'
+        self.product.video = 'products/videos/rose.mp4'
+        self.product.is_featured = True
+        self.product.save(update_fields=['image', 'video', 'is_featured'])
+        for page in ('home', 'catalog'):
+            response = self.client.get(reverse(page))
+            self.assertContains(response, 'src="/media/products/images/rose.webp"')
+            self.assertContains(response, f'{reverse("product_detail", args=[self.product.slug])}#product-video')
+            self.assertNotContains(response, 'src="/media/products/videos/rose.mp4"')
+
+        response = self.client.get(reverse('product_detail', args=[self.product.slug]))
+        self.assertContains(response, 'src="/media/products/images/rose.webp"')
+        self.assertContains(response, 'src="/media/products/videos/rose.mp4"')
+        self.assertContains(response, 'id="product-video"')
+
+    def test_product_video_without_image_is_still_available(self):
+        self.product.video_url = 'https://example.test/video'
+        self.product.save(update_fields=['video_url'])
+        response = self.client.get(reverse('catalog'))
+        self.assertContains(response, 'Video ko‘rish')
+        response = self.client.get(reverse('product_detail', args=[self.product.slug]))
+        self.assertContains(response, 'src="https://example.test/video"')
+
+    def test_admin_can_add_multiple_product_gallery_images(self):
+        admin = User.objects.create_superuser('gallery-admin', password='test-password')
+        self.client.force_login(admin)
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            image = BytesIO()
+            Image.new('RGB', (2, 2), 'red').save(image, format='PNG')
+            data = {
+                'name': self.product.name, 'slug': self.product.slug,
+                'category': self.category.pk, 'description': self.product.description,
+                'price': str(self.product.price), 'stock_quantity': '20', 'in_stock': 'on',
+                'gallery_images-TOTAL_FORMS': '2', 'gallery_images-INITIAL_FORMS': '0',
+                'gallery_images-MIN_NUM_FORMS': '0', 'gallery_images-MAX_NUM_FORMS': '1000',
+                'gallery_images-0-image': SimpleUploadedFile('one.png', image.getvalue()),
+                'gallery_images-1-image': SimpleUploadedFile('two.png', image.getvalue()),
+                '_save': 'Save',
+            }
+            response = self.client.post(reverse('admin:mimoza_product_change', args=[self.product.pk]), data)
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(self.product.gallery_images.count(), 2)
+            self.assertTrue(all(item.image.name.endswith('.webp') for item in self.product.gallery_images.all()))
+
     def test_home_shows_active_stories_and_expired_stories_are_hidden(self):
         active_story = Story.objects.create(
             title='Yangi gullar',
@@ -1612,6 +1664,66 @@ class MobileApiTests(TestCase):
             self.assertFalse(self.available.image)
             self.assertFalse(self.available.video)
             self.assertFalse(self.available.hls_playlist)
+
+    def test_mobile_product_gallery_upload_delete_and_stale_edit(self):
+        auth = self._order_auth('gallery-manager')
+        user = User.objects.get(username='gallery-manager')
+        user.is_staff = True
+        user.save(update_fields=['is_staff'])
+        StaffProfile.objects.create(user=user, role=StaffProfile.Role.MANAGER)
+        url = reverse('api_admin_product_detail', args=[self.available.pk])
+        data = {
+            'name': self.available.name, 'slug': self.available.slug,
+            'category': self.category.pk, 'description': '', 'price': '250000',
+            'stock_quantity': '4', 'in_stock': 'on', 'image_url': self.available.image_url,
+            'video_url': '',
+        }
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            image = BytesIO()
+            Image.new('RGB', (2, 2), 'red').save(image, format='PNG')
+            data['version'] = self.client.get(url, **auth).json()['product']['version']
+            data['gallery_images'] = [
+                SimpleUploadedFile(f'flower-{n}.png', image.getvalue(), content_type='image/png')
+                for n in range(4)
+            ]
+            response = self.client.post(url, data, **auth)
+            self.assertEqual(response.status_code, 200)
+            gallery = response.json()['product']['gallery_images']
+            self.assertEqual(len(gallery), 4)
+            self.assertTrue(all(item['url'].endswith('.webp') for item in gallery))
+            detail = self.client.get(reverse('api_product_detail', args=[self.available.slug])).json()
+            self.assertEqual(detail['image_url'], self.available.image_url)
+            self.assertEqual(detail['image_urls'], [item['url'] for item in gallery])
+            page = self.client.get(reverse('product_detail', args=[self.available.slug]))
+            self.assertContains(page, self.available.gallery_images.first().image.url)
+
+            data.pop('gallery_images')
+            data['delete_image_ids'] = str(gallery[0]['id'])
+            self.assertEqual(self.client.post(url, data, **auth).status_code, 409)
+            data['version'] = response.json()['product']['version']
+            response = self.client.post(url, data, **auth)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.available.gallery_images.count(), 3)
+
+            data['version'] = response.json()['product']['version']
+            data['delete_image_ids'] = '999999'
+            self.assertEqual(self.client.post(url, data, **auth).status_code, 400)
+            self.assertEqual(self.available.gallery_images.count(), 3)
+
+            data['delete_image_ids'] = ''
+            data['gallery_images'] = [SimpleUploadedFile('bad.png', b'not an image')]
+            self.assertEqual(self.client.post(url, data, **auth).status_code, 400)
+            self.assertEqual(self.available.gallery_images.count(), 3)
+
+    def test_gallery_image_is_used_when_product_has_no_primary_image(self):
+        self.available.image_url = ''
+        self.available.save(update_fields=['image_url'])
+        self.available.gallery_images.create(image='products/images/extra.webp')
+        self.available.gallery_images.create(image='products/images/other.webp')
+        response = self.client.get(reverse('api_product_detail', args=[self.available.slug]))
+        self.assertTrue(response.json()['image_url'].endswith('/products/images/extra.webp'))
+        self.assertEqual(len(response.json()['image_urls']), 2)
+        self.assertContains(self.client.get(reverse('catalog')), '/products/images/extra.webp')
 
     def test_mobile_admin_access_pagination_and_superuser_protection(self):
         auth = self._order_auth('limited-staff')

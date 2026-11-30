@@ -22,6 +22,7 @@ class Product {
     required this.price,
     required this.stockQuantity,
     required this.imageUrl,
+    this.imageUrls = const [],
     this.oldPrice,
     this.videoUrl = '',
     this.videoIsEmbed = false,
@@ -39,6 +40,7 @@ class Product {
   final int? oldPrice;
   final int stockQuantity;
   final String imageUrl;
+  final List<String> imageUrls;
   final String videoUrl;
   final bool videoIsEmbed;
   final bool isFeatured;
@@ -63,6 +65,7 @@ class Product {
           : null,
       stockQuantity: _requiredInt(json, 'stock_quantity'),
       imageUrl: _optionalString(json, 'image_url'),
+      imageUrls: _imageUrls(json),
       videoUrl: _optionalString(json, 'video_url'),
       videoIsEmbed: json['video_is_embed'] == true,
       isFeatured: json['is_featured'] == true,
@@ -72,6 +75,15 @@ class Product {
       isLiked: json['is_liked'] == true,
     );
   }
+}
+
+List<String> _imageUrls(Map<String, dynamic> json) {
+  final value = json['image_urls'];
+  if (value == null) return const [];
+  if (value is! List || value.any((item) => item is! String)) {
+    throw const FormatException('Mahsulot rasmlari noto‘g‘ri.');
+  }
+  return value.cast<String>().toList(growable: false);
 }
 
 String _requiredString(Map<String, dynamic> json, String key) {

@@ -6,10 +6,60 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mimoza_mobile/main.dart';
+import 'package:mimoza_mobile/models/product.dart';
+import 'package:mimoza_mobile/screens/product_detail_screen.dart';
 import 'package:mimoza_mobile/services/store_api.dart';
 import 'package:mimoza_mobile/services/token_store.dart';
+import 'package:mimoza_mobile/state/cart_model.dart';
 
 void main() {
+  testWidgets('product details allow swiping through gallery images', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final json = {
+      'id': 1,
+      'name': 'Gul',
+      'slug': 'gul',
+      'category': {'name': 'Gullar', 'slug': 'gullar'},
+      'description': '',
+      'price': 100,
+      'stock_quantity': 1,
+      'image_url': 'https://example.test/first.webp',
+      'image_urls': [
+        'https://example.test/first.webp',
+        'https://example.test/second.webp',
+        'https://example.test/third.webp',
+      ],
+    };
+    final api = StoreApi(
+      baseUrl: Uri.parse('https://example.test'),
+      client: MockClient(
+        (request) async => http.Response(jsonEncode(json), 200),
+      ),
+    );
+    final cart = CartModel();
+    addTearDown(api.close);
+    addTearDown(cart.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProductDetailScreen(
+          api: api,
+          cart: cart,
+          product: Product.fromJson(json),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+  });
+
   test(
     'iOS requires an API address instead of the Android emulator default',
     () async {

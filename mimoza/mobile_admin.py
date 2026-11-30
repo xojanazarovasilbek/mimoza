@@ -4,6 +4,7 @@ from functools import wraps
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
@@ -11,7 +12,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import AuditLog, Category, Order, Product, StaffProfile
+from .models import AuditLog, Category, Order, Product, ProductImage, StaffProfile
 from .views import (
     _crm_analytics_context,
     _filter_crm_orders,
@@ -147,7 +148,8 @@ class ProductForm(forms.ModelForm):
         )
 
 
-def _product(product):
+def _product(product, request):
+    images = list(product.gallery_images.all())
     result = {
         'id': product.pk, 'name': product.name, 'slug': product.slug,
         'category_id': product.category_id, 'category': product.category.name,
@@ -162,10 +164,15 @@ def _product(product):
         'image_file': product.image.name,
         'video_file': product.video.name,
         'hls_file': product.hls_playlist.name,
+        'gallery': [(image.pk, image.image.name) for image in images],
     }
     result['version'] = hashlib.sha256(
         json.dumps(fingerprint, sort_keys=True, ensure_ascii=False).encode('utf-8')
     ).hexdigest()
+    result['gallery_images'] = [
+        {'id': image.pk, 'url': request.build_absolute_uri(image.image.url)}
+        for image in images
+    ]
     return result
 
 
@@ -176,16 +183,17 @@ def products(request):
     if request.method == 'POST':
         return _save_product(request)
     query = request.GET.get('q', '').strip()
-    queryset = Product.objects.select_related('category').order_by('-created_at', '-pk')
+    queryset = Product.objects.select_related('category').prefetch_related('gallery_images').order_by('-created_at', '-pk')
     if query:
         queryset = queryset.filter(Q(name__icontains=query) | Q(category__name__icontains=query))
     page, error = _page(request, queryset)
     if error:
         return error
     return JsonResponse({
-        'products': [_product(product) for product in page],
+        'products': [_product(product, request) for product in page],
         'has_next': page.has_next(),
         'categories': list(Category.objects.values('id', 'name')),
+        'gallery_supported': True,
     })
 
 
@@ -193,12 +201,12 @@ def products(request):
 @require_http_methods(['GET', 'POST'])
 @mobile_admin_required(*ADMIN_ROLES)
 def product_detail(request, product_id):
-    product = Product.objects.select_related('category').filter(pk=product_id).first()
+    product = Product.objects.select_related('category').prefetch_related('gallery_images').filter(pk=product_id).first()
     if product is None:
         return JsonResponse({'error': 'Mahsulot topilmadi.'}, status=404)
     if request.method == 'POST':
         return _save_product(request, product)
-    return JsonResponse({'product': _product(product), 'categories': list(Category.objects.values('id', 'name'))})
+    return JsonResponse({'product': _product(product, request), 'categories': list(Category.objects.values('id', 'name'))})
 
 
 def _save_product(request, product=None):
@@ -209,17 +217,34 @@ def _save_product(request, product=None):
             product = Product.objects.select_for_update().select_related('category').filter(pk=product.pk).first()
             if product is None:
                 return JsonResponse({'error': 'Mahsulot topilmadi.'}, status=404)
-            if request.POST.get('version') != _product(product)['version']:
+            if request.POST.get('version') != _product(product, request)['version']:
                 return JsonResponse({'error': 'Mahsulot o‘zgargan. Ro‘yxatni yangilab qayta urinib ko‘ring.'}, status=409)
         form = ProductForm(request.POST, request.FILES, instance=product)
         if not form.is_valid():
             field, errors = next(iter(form.errors.items()))
             return JsonResponse({'error': f'{field}: {errors[0]}'}, status=400)
+        raw_ids = request.POST.get('delete_image_ids', '')
+        try:
+            delete_ids = {int(value) for value in raw_ids.split(',') if value}
+        except ValueError:
+            return JsonResponse({'error': 'Rasm tanlovi noto‘g‘ri.'}, status=400)
+        if delete_ids and (product is None or set(
+            product.gallery_images.filter(pk__in=delete_ids).values_list('pk', flat=True)
+        ) != delete_ids):
+            return JsonResponse({'error': 'Rasm topilmadi.'}, status=400)
+        try:
+            images = [forms.ImageField().clean(image) for image in request.FILES.getlist('gallery_images')]
+        except ValidationError:
+            return JsonResponse({'error': 'Qo‘shimcha rasm fayli noto‘g‘ri.'}, status=400)
         updated = form.save(commit=False)
         if product is not None and ('video' in request.FILES or 'video-clear' in request.POST):
             updated.hls_playlist = ''
         updated.save()
-        return JsonResponse({'product': _product(updated)}, status=200 if product else 201)
+        if delete_ids:
+            updated.gallery_images.filter(pk__in=delete_ids).delete()
+        for image in images:
+            ProductImage.objects.create(product=updated, image=image)
+        return JsonResponse({'product': _product(updated, request)}, status=200 if product else 201)
 
 
 @require_GET

@@ -75,6 +75,7 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
           token: widget.token,
           product: product,
           categories: categories,
+          gallerySupported: _data!.gallerySupported,
         ),
       ),
     );
@@ -196,11 +197,13 @@ class _ProductEditor extends StatefulWidget {
     required this.token,
     required this.product,
     required this.categories,
+    required this.gallerySupported,
   });
   final StoreApi api;
   final String token;
   final AdminProduct? product;
   final List<AdminCategory> categories;
+  final bool gallerySupported;
   @override
   State<_ProductEditor> createState() => _ProductEditorState();
 }
@@ -212,6 +215,8 @@ class _ProductEditorState extends State<_ProductEditor> {
   late bool _inStock, _featured;
   bool _clearImage = false, _clearVideo = false, _saving = false;
   XFile? _image, _video;
+  final List<XFile> _gallery = [];
+  final Set<int> _deleteImages = {};
   String? _error;
 
   @override
@@ -265,6 +270,21 @@ class _ProductEditorState extends State<_ProductEditor> {
     }
   }
 
+  Future<void> _pickGallery() async {
+    if (!widget.gallerySupported) {
+      setState(() => _error = 'Serverni yangilash kerak.');
+      return;
+    }
+    try {
+      final files = await ImagePicker().pickMultiImage();
+      if (mounted && files.isNotEmpty) {
+        setState(() => _gallery.addAll(files));
+      }
+    } on PlatformException {
+      if (mounted) setState(() => _error = 'Rasmlarni tanlab bo‘lmadi.');
+    }
+  }
+
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
     setState(() {
@@ -279,6 +299,7 @@ class _ProductEditorState extends State<_ProductEditor> {
       if (_featured) 'is_featured': 'on',
       if (_clearImage) 'image-clear': 'on',
       if (_clearVideo) 'video-clear': 'on',
+      if (_deleteImages.isNotEmpty) 'delete_image_ids': _deleteImages.join(','),
     };
     try {
       await widget.api.saveAdminProduct(
@@ -287,6 +308,7 @@ class _ProductEditorState extends State<_ProductEditor> {
         fields: fields,
         imagePath: _image?.path,
         videoPath: _video?.path,
+        galleryPaths: _gallery.map((file) => file.path).toList(),
       );
       if (mounted) Navigator.pop(context, true);
     } on StoreApiException catch (exception) {
@@ -381,6 +403,46 @@ class _ProductEditorState extends State<_ProductEditor> {
                       _clearImage = value ?? false;
                       if (_clearImage) _image = null;
                     }),
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _saving ? null : _pickGallery,
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: const Text('Qo‘shimcha rasmlar tanlash'),
+          ),
+          for (final image
+              in widget.product?.galleryImages ?? <AdminProductImage>[])
+            CheckboxListTile(
+              value: _deleteImages.contains(image.id),
+              secondary: Image.network(
+                image.url,
+                width: 48,
+                height: 48,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) =>
+                    const Icon(Icons.broken_image_outlined),
+              ),
+              title: const Text('Rasmni o‘chirish'),
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                      if (value == true) {
+                        _deleteImages.add(image.id);
+                      } else {
+                        _deleteImages.remove(image.id);
+                      }
+                    }),
+            ),
+          for (final file in _gallery)
+            ListTile(
+              title: Text(file.name),
+              trailing: IconButton(
+                tooltip: 'Tanlangan rasmni olib tashlash',
+                onPressed: _saving
+                    ? null
+                    : () => setState(() => _gallery.remove(file)),
+                icon: const Icon(Icons.close),
+              ),
             ),
           OutlinedButton.icon(
             onPressed: _saving ? null : () => _pick(true),

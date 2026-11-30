@@ -2,21 +2,35 @@
 {% block title %}{{ product.name }} — Mimoza Floral{% endblock %}
 {% block content %}
 <section class="detail section">
+    <div>
+    {% if product.display_image_url %}
     <div class="detail-image">
+        <img src="{{ product.display_image_url }}" alt="{{ product.name }}">
+    </div>
+    {% elif not product.video and not product.video_url %}
+    <div class="detail-image"><div class="image-placeholder">MIMOZA</div></div>
+    {% endif %}
+    {% if product.gallery_images.all %}
+    <div class="detail-gallery" aria-label="Mahsulotning qo‘shimcha rasmlari">
+        {% for image in product.gallery_images.all %}
+        <a href="{{ image.image.url }}" target="_blank" rel="noopener">
+            <img src="{{ image.image.url }}" alt="{{ product.name }} — qo‘shimcha rasm {{ forloop.counter }}">
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if product.video or product.video_url %}
+    <div class="detail-image detail-video" id="product-video">
         {% if product.video %}
         <video controls preload="metadata" style="width:100%;height:100%;object-fit:cover">
             {% if product.hls_playlist %}<source src="{{ product.hls_playlist.url }}" type="application/vnd.apple.mpegurl">{% endif %}
             <source src="{{ product.video.url }}" type="video/mp4">
         </video>
-        {% elif product.video_url %}
-        <iframe src="{{ product.video_url }}" title="{{ product.name }}" allowfullscreen style="width:100%;height:100%;border:0"></iframe>
-        {% elif product.image %}
-        <img src="{{ product.image.url }}" alt="{{ product.name }}">
-        {% elif product.image_url %}
-        <img src="{{ product.image_url }}" alt="{{ product.name }}">
         {% else %}
-        <div class="image-placeholder">MIMOZA</div>
+        <iframe src="{{ product.video_url }}" title="{{ product.name }}" allowfullscreen style="width:100%;height:100%;border:0"></iframe>
         {% endif %}
+    </div>
+    {% endif %}
     </div>
     <div class="detail-info">
         <p class="eyebrow">{{ product.category.name }}</p>

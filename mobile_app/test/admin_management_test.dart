@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,34 @@ StoreApi apiFor(Future<http.Response> Function(http.Request) handler) =>
     );
 
 void main() {
+  test('uploads multiple gallery images in one request', () async {
+    final directory = await Directory.systemTemp.createTemp('mimoza-gallery-');
+    final first = File('${directory.path}${Platform.pathSeparator}first.jpg');
+    final second = File('${directory.path}${Platform.pathSeparator}second.jpg');
+    await first.writeAsBytes([1, 2]);
+    await second.writeAsBytes([3, 4]);
+    addTearDown(() async {
+      await first.delete();
+      await second.delete();
+      await directory.delete();
+    });
+    final api = apiFor((request) async {
+      expect(
+        RegExp('name="gallery_images"').allMatches(request.body).length,
+        2,
+      );
+      expect(request.body, contains('filename="first.jpg"'));
+      expect(request.body, contains('filename="second.jpg"'));
+      return jsonResponse({'product': {}});
+    });
+    addTearDown(api.close);
+    await api.saveAdminProduct(
+      'token',
+      fields: {'name': 'Gul'},
+      galleryPaths: [first.path, second.path],
+    );
+  });
+
   testWidgets('updates order status and assigns a florist', (tester) async {
     Map<String, dynamic>? submitted;
     final api = apiFor((request) async {

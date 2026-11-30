@@ -190,7 +190,7 @@ def role_required(*allowed_roles):
 
 
 def home(request):
-    products = Product.objects.filter(in_stock=True, stock_quantity__gt=0).select_related('category')
+    products = Product.objects.filter(in_stock=True, stock_quantity__gt=0).select_related('category').prefetch_related('gallery_images')
     featured = products.filter(is_featured=True)[:8]
     categories = Category.objects.all()
     return render(request, 'mimoza/home.html', {
@@ -202,7 +202,7 @@ def home(request):
 
 
 def catalog(request):
-    products = Product.objects.filter(in_stock=True, stock_quantity__gt=0).select_related('category')
+    products = Product.objects.filter(in_stock=True, stock_quantity__gt=0).select_related('category').prefetch_related('gallery_images')
     category_slug = request.GET.get('category')
     query = request.GET.get('q', '').strip()
     if category_slug:
@@ -226,7 +226,7 @@ def catalog(request):
 
 
 def api_product_payload(request, product):
-    image_url = product.image.url if product.image else product.image_url
+    image_url = product.display_image_url
     video_url = product.hls_playlist.url if product.hls_playlist else (
         product.video.url if product.video else product.video_url
     )
@@ -253,7 +253,7 @@ def api_products(request):
     products = Product.objects.filter(
         in_stock=True,
         stock_quantity__gt=0,
-    ).select_related('category')
+    ).select_related('category').prefetch_related('gallery_images')
     category_slug = request.GET.get('category', '').strip()
     query = request.GET.get('q', '').strip()
     sort = request.GET.get('sort', 'new')
@@ -296,12 +296,17 @@ def api_products(request):
 @require_GET
 def api_product_detail(request, slug):
     product = get_object_or_404(
-        Product.objects.select_related('category'),
+        Product.objects.select_related('category').prefetch_related('gallery_images'),
         slug=slug,
         in_stock=True,
         stock_quantity__gt=0,
     )
-    return JsonResponse(api_product_payload(request, product))
+    payload = api_product_payload(request, product)
+    payload['image_urls'] = [
+        request.build_absolute_uri(image.image.url)
+        for image in product.gallery_images.all()
+    ]
+    return JsonResponse(payload)
 
 
 @require_GET
@@ -328,6 +333,7 @@ def api_reels(request):
         Product.objects.filter(in_stock=True, stock_quantity__gt=0)
         .filter(Q(video__gt='') | Q(hls_playlist__gt='') | Q(video_url__gt=''))
         .select_related('category')
+        .prefetch_related('gallery_images')
         .annotate(likes_count=Count('likes'))
     )
     if user:
@@ -791,7 +797,7 @@ def api_mobile_push_device(request):
 
 def product_detail(request, slug):
     product = get_object_or_404(
-        Product.objects.annotate(likes_count=Count('likes')),
+        Product.objects.annotate(likes_count=Count('likes')).prefetch_related('gallery_images'),
         slug=slug,
         in_stock=True,
         stock_quantity__gt=0,

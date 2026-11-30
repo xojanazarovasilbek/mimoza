@@ -100,6 +100,9 @@ The storefront navigation remains available, and an Admin tab returns to the
 dashboard.
 They can search orders, update their status and assigned workers, manage
 products and stock (including image and video uploads), and view analytics.
+Products can have a main image and additional gallery images. Additional
+images can be added or removed in the mobile product editor or Django admin;
+customers can browse them in the mobile product details and on the website.
 Super admins can also view staff, change their roles, and inspect audit history.
 Staff accounts and categories must still be created on the website. Other staff
 roles do not gain access to the native dashboard. Product edits are rejected

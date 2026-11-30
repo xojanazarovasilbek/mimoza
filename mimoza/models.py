@@ -57,6 +57,30 @@ class Product(WebPImageModel, models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def display_image_url(self):
+        if self.image:
+            return self.image.url
+        if self.image_url:
+            return self.image_url
+        image = next(iter(self.gallery_images.all()), None)
+        return image.image.url if image else ''
+
+
+class ProductImage(WebPImageModel, models.Model):
+    webp_image_fields = ('image',)
+
+    product = models.ForeignKey(Product, related_name='gallery_images', on_delete=models.CASCADE)
+    image = models.ImageField('Rasm', upload_to='products/images/')
+
+    class Meta:
+        ordering = ['pk']
+        verbose_name = 'Mahsulot rasmi'
+        verbose_name_plural = 'Qo‘shimcha rasmlar'
+
+    def __str__(self):
+        return f'{self.product} - {self.pk}'
+
 
 class Story(WebPImageModel, models.Model):
     webp_image_fields = ('image',)

@@ -437,7 +437,7 @@ class _ReelCardState extends State<_ReelCard> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ProductImage(url: product.imageUrl),
+        const ColoredBox(color: Colors.black),
         if (ready)
           Center(
             child: AspectRatio(
