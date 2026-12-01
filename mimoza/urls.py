@@ -10,6 +10,7 @@ urlpatterns = [
     path('api/v1/products/<slug:slug>/', views.api_product_detail, name='api_product_detail'),
     path('api/v1/reels/', views.api_reels, name='api_reels'),
     path('api/v1/products/<int:product_id>/like/', views.api_mobile_product_like, name='api_mobile_product_like'),
+    path('api/v1/products/<int:product_id>/comments/', views.api_mobile_product_comment, name='api_mobile_product_comment'),
     path('api/v1/auth/login/', views.api_mobile_login, name='api_mobile_login'),
     path('api/v1/auth/register/', views.api_mobile_register, name='api_mobile_register'),
     path('api/v1/auth/logout/', views.api_mobile_logout, name='api_mobile_logout'),

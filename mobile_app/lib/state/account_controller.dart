@@ -54,22 +54,12 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<void> register({
-    required String fullName,
     required String phone,
-    required String email,
     required String username,
     required String password,
-    required String passwordConfirmation,
   }) async {
     await _authenticate(
-      () => _api.register(
-        fullName: fullName,
-        phone: phone,
-        email: email,
-        username: username,
-        password: password,
-        passwordConfirmation: passwordConfirmation,
-      ),
+      () => _api.register(phone: phone, username: username, password: password),
     );
   }
 

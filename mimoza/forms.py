@@ -33,9 +33,8 @@ class CustomerRegistrationForm(UserCreationForm):
         'password_mismatch': 'Kiritilgan parollar bir-biriga mos emas.',
     }
 
-    full_name = forms.CharField(label='Ism va familiya', max_length=150)
+    password2 = None
     phone = forms.CharField(label='Telefon raqam', max_length=30)
-    email = forms.EmailField(label='Elektron pochta', required=False)
 
     class Meta(UserCreationForm.Meta):
         model = User
@@ -43,30 +42,41 @@ class CustomerRegistrationForm(UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.order_fields(('full_name', 'phone', 'email', 'username', 'password1', 'password2'))
+        self.order_fields(('phone', 'username', 'password1'))
         self.fields['username'].label = 'Foydalanuvchi nomi'
         self.fields['username'].help_text = 'Faqat harf, raqam va @/./+/-/_ belgilaridan foydalaning.'
         self.fields['username'].error_messages['unique'] = 'Bu foydalanuvchi nomi band.'
         self.fields['username'].error_messages['invalid'] = 'Foydalanuvchi nomida ruxsat etilmagan belgi bor.'
-        self.fields['full_name'].widget.attrs.update({'placeholder': 'Ism va familiyangiz'})
         self.fields['phone'].widget.attrs.update({'placeholder': '+998'})
-        self.fields['email'].widget.attrs.update({'placeholder': 'email@example.com'})
         for field in self.fields.values():
             field.error_messages['required'] = 'Bu maydonni to‘ldirish shart.'
-        self.fields['email'].error_messages['invalid'] = 'Elektron pochta manzilini to‘g‘ri kiriting.'
         self.fields['password1'].label = 'Parol'
         self.fields['password1'].help_text = 'Kamida 8 ta belgi kiriting; keng tarqalgan parollardan foydalanmang.'
-        self.fields['password2'].label = 'Parolni tasdiqlang'
-        self.fields['password2'].help_text = 'Tasdiqlash uchun parolni qayta kiriting.'
 
-    def clean_password2(self):
-        password1 = self.cleaned_data.get('password1')
-        password2 = self.cleaned_data.get('password2')
-        if password1 and password2 and password1 != password2:
-            raise ValidationError(self.error_messages['password_mismatch'], code='password_mismatch')
-        if password2:
+    def clean(self):
+        cleaned_data = super().clean()
+        if 'password2' in self.data and self.data.get('password2') != cleaned_data.get('password1'):
+            self.add_error(None, ValidationError(self.error_messages['password_mismatch'], code='password_mismatch'))
+        for field_name, field in (
+            ('full_name', forms.CharField(required=False, max_length=150)),
+            ('email', forms.EmailField(required=False)),
+        ):
+            value = self.data.get(field_name)
+            if value is not None and not isinstance(value, str):
+                self.add_error(None, 'Ro‘yxatdan o‘tish ma’lumoti noto‘g‘ri.')
+                continue
             try:
-                validate_password(password2, self.instance)
+                cleaned_data[field_name] = field.clean(value)
+            except ValidationError as error:
+                self.add_error(None, error)
+        return cleaned_data
+
+    def _post_clean(self):
+        super()._post_clean()
+        password = self.cleaned_data.get('password1')
+        if password:
+            try:
+                validate_password(password, self.instance)
             except ValidationError as error:
                 translations = {
                     'password_too_short': 'Parol juda qisqa; kamida 8 ta belgi kiriting.',
@@ -74,16 +84,15 @@ class CustomerRegistrationForm(UserCreationForm):
                     'password_entirely_numeric': 'Parol faqat raqamlardan iborat bo‘lmasligi kerak.',
                     'password_too_similar': 'Parol foydalanuvchi ma’lumotlariga juda o‘xshash.',
                 }
-                raise ValidationError([
+                self.add_error('password1', ValidationError([
                     ValidationError(translations.get(item.code, 'Parol xavfsizlik talablariga mos emas.'),
                                     code=item.code)
                     for item in error.error_list
-                ])
-        return password2
+                ]))
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        full_name = self.cleaned_data['full_name'].strip()
+        full_name = self.cleaned_data['full_name']
         first_name, _, last_name = full_name.partition(' ')
         user.first_name = first_name
         user.last_name = last_name
@@ -92,7 +101,7 @@ class CustomerRegistrationForm(UserCreationForm):
             user.save()
             Customer.objects.create(
                 user=user,
-                name=full_name,
+                name=full_name or user.username,
                 phone=self.cleaned_data['phone'].strip(),
                 email=user.email,
             )

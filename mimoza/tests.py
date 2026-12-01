@@ -869,21 +869,21 @@ class CustomerAccountTests(TestCase):
     def test_customer_can_register_and_view_personal_account(self):
         registration_page = self.client.get(reverse('account_register'))
         self.assertContains(registration_page, 'Foydalanuvchi nomi')
-        self.assertContains(registration_page, 'Parolni tasdiqlang')
+        self.assertNotContains(registration_page, 'Parolni tasdiqlang')
+        self.assertNotContains(registration_page, 'Ism va familiya')
+        self.assertNotContains(registration_page, 'Elektron pochta')
         self.assertContains(registration_page, 'Kamida 8 ta belgi')
 
         response = self.client.post(reverse('account_register'), {
             'username': 'mimoza_customer',
-            'full_name': 'Dilnoza Karimova',
             'phone': '+998901112233',
-            'email': 'dilnoza@example.com',
             'password1': 'FloralGarden!2048',
-            'password2': 'FloralGarden!2048',
         })
         self.assertRedirects(response, reverse('account'))
         customer = Customer.objects.get(user__username='mimoza_customer')
         self.assertEqual(customer.phone, '+998901112233')
-        self.assertContains(self.client.get(reverse('account')), 'Dilnoza')
+        self.assertEqual(customer.name, 'mimoza_customer')
+        self.assertContains(self.client.get(reverse('account')), 'mimoza_customer')
 
     def test_registration_password_errors_are_in_uzbek(self):
         response = self.client.post(reverse('account_register'), {
@@ -901,7 +901,6 @@ class CustomerAccountTests(TestCase):
             'full_name': 'Dilnoza Karimova',
             'phone': '+998901112233',
             'password1': 'short',
-            'password2': 'short',
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Parol juda qisqa')
@@ -1770,6 +1769,32 @@ class MobileApiTests(TestCase):
         response = self.client.get(reverse('api_product_detail', args=[self.unavailable.slug]))
         self.assertEqual(response.status_code, 404)
 
+    def test_mobile_comments_are_shared_with_website_and_require_login(self):
+        auth = self._order_auth('flower-reviewer')
+        user = User.objects.get(username='flower-reviewer')
+        ProductComment.objects.create(product=self.available, user=user, text='Saytdagi izoh')
+        detail_url = reverse('api_product_detail', args=[self.available.slug])
+        post_url = reverse('api_mobile_product_comment', args=[self.available.pk])
+        self.assertEqual(self.client.get(detail_url).json()['comments'][0]['text'], 'Saytdagi izoh')
+        self.assertEqual(self.client.post(post_url, '{}', content_type='application/json').status_code, 401)
+        for value in ('', ' ' * 3, 'a' * 1001, ['invalid']):
+            with self.subTest(value=value):
+                response = self.client.post(post_url, json.dumps({'text': value}), content_type='application/json', **auth)
+                self.assertEqual(response.status_code, 400)
+        response = self.client.post(
+            post_url, json.dumps({'text': '  Ilovadagi izoh  '}), content_type='application/json', **auth,
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['comment']['name'], user.username)
+        self.assertEqual(response.json()['comment']['text'], 'Ilovadagi izoh')
+        self.assertContains(self.client.get(reverse('product_detail', args=[self.available.slug])), 'Ilovadagi izoh')
+        self.assertEqual(len(self.client.get(detail_url).json()['comments']), 2)
+        unavailable_url = reverse('api_mobile_product_comment', args=[self.unavailable.pk])
+        self.assertEqual(
+            self.client.post(unavailable_url, json.dumps({'text': 'Izoh'}), content_type='application/json', **auth).status_code,
+            404,
+        )
+
     def test_mobile_catalog_rejects_invalid_pagination_and_sort_values(self):
         response = self.client.get(reverse('api_products'), {'page': '0'})
         self.assertEqual(response.status_code, 400)
@@ -1895,6 +1920,7 @@ class MobileApiTests(TestCase):
         customer = Customer.objects.get(user=user)
         token = MobileAccessToken.objects.get(user=user)
         self.assertEqual(customer.phone, '+998901234567')
+        self.assertEqual(customer.email, 'ali@example.com')
         self.assertEqual(payload['token_type'], 'Bearer')
         self.assertEqual(len(token.token_hash), 64)
         self.assertNotEqual(token.token_hash, payload['access_token'])
@@ -1905,6 +1931,59 @@ class MobileApiTests(TestCase):
         )
         self.assertEqual(account_response.status_code, 200)
         self.assertEqual(account_response.json()['customer']['name'], 'Ali Valiyev')
+
+    def test_mobile_registration_accepts_three_fields_and_checks_password(self):
+        url = reverse('api_mobile_register')
+        data = {'phone': '+998901234567', 'username': 'yangi_mijoz', 'password1': 'FloralGarden!2048'}
+        response = self.client.post(url, data=json.dumps(data), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        user = User.objects.get(username=data['username'])
+        self.assertTrue(user.check_password(data['password1']))
+        self.assertEqual(Customer.objects.get(user=user).name, data['username'])
+        data['username'] = 'another_user'
+        data['password1'] = 'short'
+        response = self.client.post(url, data=json.dumps(data), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Parol juda qisqa', response.json()['error'])
+        data['phone'] = ''
+        response = self.client.post(url, data=json.dumps(data), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_mobile_registration_rejects_invalid_fields_and_legacy_data(self):
+        url = reverse('api_mobile_register')
+        valid = {'phone': '+998901234567', 'username': 'yangi_mijoz', 'password1': 'FloralGarden!2048'}
+        User.objects.create_user(username='existing_user', password='FloralGarden!2048')
+        invalid_cases = (
+            {'phone': ''},
+            {'username': ''},
+            {'password1': ''},
+            {'username': 'existing_user'},
+            {'password1': 'yangi_mijoz'},
+            {'password2': 'different'},
+            {'email': 'not-an-email'},
+            {'full_name': ['invalid']},
+        )
+        for invalid in invalid_cases:
+            with self.subTest(invalid=invalid):
+                response = self.client.post(url, data=json.dumps({**valid, **invalid}), content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+                self.assertTrue(response.json()['error'])
+        self.assertFalse(User.objects.filter(username='yangi_mijoz').exists())
+
+    def test_mobile_registration_accepts_three_field_client_on_older_server_payload(self):
+        response = self.client.post(
+            reverse('api_mobile_register'),
+            data=json.dumps({
+                'phone': '+998901234567',
+                'username': 'mobile_user',
+                'password1': 'FloralGarden!2048',
+                'full_name': 'mobile_user',
+                'password2': 'FloralGarden!2048',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Customer.objects.get(user__username='mobile_user').name, 'mobile_user')
 
     def test_mobile_login_rejects_invalid_credentials_and_bad_json(self):
         user = User.objects.create_user(username='mobile-customer', password='Roses-Bloom-4829!')

@@ -67,7 +67,32 @@ class StoreApi {
 
   Future<Product> fetchProduct(String slug) async {
     final json = await _getJson(_baseUrl.resolve('api/v1/products/$slug/'));
-    return Product.fromJson(json);
+    try {
+      return Product.fromJson(json);
+    } on FormatException catch (exception) {
+      throw StoreApiException(exception.message.toString());
+    }
+  }
+
+  Future<ProductComment> addProductComment(
+    int productId,
+    String text,
+    String token,
+  ) async {
+    final json = await _postJson(
+      _baseUrl.resolve('api/v1/products/$productId/comments/'),
+      {'text': text},
+      accessToken: token,
+    );
+    try {
+      final comment = json['comment'];
+      if (comment is! Map<String, dynamic>) {
+        throw const FormatException('Izoh ma’lumoti noto‘g‘ri.');
+      }
+      return ProductComment.fromJson(comment);
+    } on FormatException catch (exception) {
+      throw StoreApiException(exception.message.toString());
+    }
   }
 
   Future<ReelsPage> fetchReels({
@@ -118,20 +143,17 @@ class StoreApi {
   }
 
   Future<String> register({
-    required String fullName,
     required String phone,
-    required String email,
     required String username,
     required String password,
-    required String passwordConfirmation,
   }) async {
     final json = await _postJson(_baseUrl.resolve('api/v1/auth/register/'), {
-      'full_name': fullName,
       'phone': phone,
-      'email': email,
       'username': username,
       'password1': password,
-      'password2': passwordConfirmation,
+      // Older servers still require a name and password confirmation.
+      'full_name': username,
+      'password2': password,
     });
     return _requiredString(json, 'access_token');
   }

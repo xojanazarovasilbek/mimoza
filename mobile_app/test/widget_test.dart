@@ -10,6 +10,7 @@ import 'package:mimoza_mobile/models/product.dart';
 import 'package:mimoza_mobile/screens/product_detail_screen.dart';
 import 'package:mimoza_mobile/services/store_api.dart';
 import 'package:mimoza_mobile/services/token_store.dart';
+import 'package:mimoza_mobile/state/account_controller.dart';
 import 'package:mimoza_mobile/state/cart_model.dart';
 
 void main() {
@@ -42,13 +43,17 @@ void main() {
       ),
     );
     final cart = CartModel();
+    final account = AccountController(api, _MemoryTokenStore());
     addTearDown(api.close);
     addTearDown(cart.dispose);
+    addTearDown(account.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: ProductDetailScreen(
           api: api,
           cart: cart,
+          account: account,
+          onOpenProfile: () {},
           product: Product.fromJson(json),
         ),
       ),
@@ -59,6 +64,147 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 / 3'), findsOneWidget);
   });
+
+  testWidgets('product comments display and submit with explicit errors', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final product = {
+      'id': 1,
+      'name': 'Gul',
+      'slug': 'gul',
+      'category': {'name': 'Gullar', 'slug': 'gullar'},
+      'description': '',
+      'price': 100,
+      'stock_quantity': 1,
+      'image_url': '',
+      'comments': [
+        {
+          'name': 'Mijoz',
+          'text': 'Saytdagi izoh',
+          'created_at': '2026-01-01T10:00:00Z',
+        },
+      ],
+    };
+    var fail = true;
+    final api = StoreApi(
+      baseUrl: Uri.parse('https://example.test'),
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/account/') {
+          return http.Response(
+            jsonEncode({'username': 'ali', 'customer': null, 'orders': []}),
+            200,
+          );
+        }
+        if (request.method == 'POST') {
+          expect(request.url.path, '/api/v1/products/1/comments/');
+          expect(request.headers['Authorization'], 'Bearer saved-token');
+          expect(jsonDecode(request.body), {'text': 'Yaxshi gul'});
+          if (fail) return http.Response(jsonEncode({'error': 'Xatolik'}), 400);
+          return http.Response(
+            jsonEncode({
+              'comment': {
+                'name': 'ali',
+                'text': 'Yaxshi gul',
+                'created_at': '2026-01-02T10:00:00Z',
+              },
+            }),
+            201,
+          );
+        }
+        return http.Response(jsonEncode(product), 200);
+      }),
+    );
+    final cart = CartModel();
+    final account = AccountController(
+      api,
+      _MemoryTokenStore()..token = 'saved-token',
+    );
+    await account.restore();
+    addTearDown(api.close);
+    addTearDown(cart.dispose);
+    addTearDown(account.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProductDetailScreen(
+          api: api,
+          cart: cart,
+          account: account,
+          product: Product.fromJson(product),
+          onOpenProfile: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('product-comment-input')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('product-comment-input')),
+      'Yaxshi gul',
+    );
+    await tester.ensureVisible(find.text('Izoh qoldirish'));
+    await tester.tap(find.text('Izoh qoldirish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xatolik'), findsOneWidget);
+    fail = false;
+    await tester.tap(find.text('Izoh qoldirish'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Yaxshi gul'));
+    expect(find.text('Yaxshi gul'), findsOneWidget);
+    await tester.ensureVisible(find.text('Saytdagi izoh'));
+    expect(find.text('Saytdagi izoh'), findsOneWidget);
+  });
+
+  testWidgets(
+    'older servers show an update message instead of empty comments',
+    (tester) async {
+      final product = {
+        'id': 1,
+        'name': 'Gul',
+        'slug': 'gul',
+        'category': {'name': 'Gullar', 'slug': 'gullar'},
+        'description': '',
+        'price': 100,
+        'stock_quantity': 1,
+        'image_url': '',
+      };
+      final api = StoreApi(
+        baseUrl: Uri.parse('https://example.test'),
+        client: MockClient(
+          (request) async => http.Response(jsonEncode(product), 200),
+        ),
+      );
+      final cart = CartModel();
+      final account = AccountController(api, _MemoryTokenStore());
+      addTearDown(api.close);
+      addTearDown(cart.dispose);
+      addTearDown(account.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProductDetailScreen(
+            api: api,
+            cart: cart,
+            account: account,
+            product: Product.fromJson(product),
+            onOpenProfile: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Izohlarni ko‘rish uchun serverni yangilash kerak.'),
+        findsOneWidget,
+      );
+      expect(find.text('Bu mahsulotga hali izoh qoldirilmagan.'), findsNothing);
+    },
+  );
 
   test(
     'iOS requires an API address instead of the Android emulator default',
@@ -215,7 +361,13 @@ void main() {
       client: MockClient((request) async {
         if (request.url.path == '/api/v1/auth/register/') {
           expect(request.method, 'POST');
-          expect(jsonDecode(request.body)['full_name'], 'Ali Valiyev');
+          expect(jsonDecode(request.body), {
+            'phone': '+998901234567',
+            'username': 'ali',
+            'password1': 'Roses-Bloom-4829!',
+            'full_name': 'ali',
+            'password2': 'Roses-Bloom-4829!',
+          });
           return http.Response(
             jsonEncode({'access_token': 'secure-token'}),
             201,
@@ -265,17 +417,21 @@ void main() {
     await tester.tap(find.text('Yangi akkaunt yaratish'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
+    expect(
       find.byKey(const ValueKey('profile-field-Ism va familiya')),
-      'Ali Valiyev',
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('profile-field-Email (ixtiyoriy)')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('profile-field-Parolni tasdiqlang')),
+      findsNothing,
     );
     await tester.enterText(
       find.byKey(const ValueKey('profile-field-Telefon raqam')),
       '+998901234567',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-field-Email (ixtiyoriy)')),
-      'ali@example.com',
     );
     await tester.enterText(
       find.byKey(const ValueKey('profile-field-Foydalanuvchi nomi')),
@@ -283,10 +439,6 @@ void main() {
     );
     await tester.enterText(
       find.byKey(const ValueKey('profile-field-Parol')),
-      'Roses-Bloom-4829!',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-field-Parolni tasdiqlang')),
       'Roses-Bloom-4829!',
     );
     tester.testTextInput.hide();

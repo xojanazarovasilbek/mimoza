@@ -306,6 +306,10 @@ def api_product_detail(request, slug):
         request.build_absolute_uri(image.image.url)
         for image in product.gallery_images.all()
     ]
+    payload['comments'] = [
+        _product_comment_payload(comment)
+        for comment in product.comments.select_related('user')[:50]
+    ]
     return JsonResponse(payload)
 
 
@@ -410,6 +414,38 @@ def _mobile_json_body(request):
     if not isinstance(payload, dict):
         return None, JsonResponse({'error': 'So‘rov ma’lumoti obyekt bo‘lishi kerak.'}, status=400)
     return payload, None
+
+
+def _product_comment_error(text):
+    if not isinstance(text, str) or not text.strip():
+        return 'Izoh matnini kiriting.'
+    if len(text.strip()) > 1000:
+        return 'Izoh 1000 ta belgidan oshmasligi kerak.'
+    return None
+
+
+def _product_comment_payload(comment):
+    return {
+        'name': comment.user.get_full_name() or comment.user.username,
+        'text': comment.text,
+        'created_at': comment.created_at.isoformat(),
+    }
+
+
+@csrf_exempt
+@require_POST
+@mobile_api_auth_required
+def api_mobile_product_comment(request, product_id):
+    payload, error = _mobile_json_body(request)
+    if error:
+        return error
+    text = payload.get('text')
+    error = _product_comment_error(text)
+    if error:
+        return JsonResponse({'error': error}, status=400)
+    product = get_object_or_404(Product, pk=product_id, in_stock=True, stock_quantity__gt=0)
+    comment = ProductComment.objects.create(product=product, user=request.mobile_user, text=text.strip())
+    return JsonResponse({'comment': _product_comment_payload(comment)}, status=201)
 
 
 @csrf_exempt
@@ -868,10 +904,9 @@ def product_like_toggle(request, product_id):
 def product_comment_create(request, product_id):
     product = get_object_or_404(Product, pk=product_id)
     text = request.POST.get('text', '').strip()
-    if not text:
-        messages.error(request, 'Izoh matnini kiriting.')
-    elif len(text) > 1000:
-        messages.error(request, 'Izoh 1000 ta belgidan oshmasligi kerak.')
+    error = _product_comment_error(text)
+    if error:
+        messages.error(request, error)
     else:
         ProductComment.objects.create(product=product, user=request.user, text=text)
         messages.success(request, 'Izohingiz qo‘shildi.')

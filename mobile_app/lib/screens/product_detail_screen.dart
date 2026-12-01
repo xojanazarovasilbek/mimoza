@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/product.dart';
 import '../services/store_api.dart';
+import '../state/account_controller.dart';
 import '../state/cart_model.dart';
 import '../widgets/product_image.dart';
 import '../widgets/product_card.dart';
@@ -11,12 +12,16 @@ class ProductDetailScreen extends StatefulWidget {
     required this.api,
     required this.cart,
     required this.product,
+    required this.account,
+    required this.onOpenProfile,
     super.key,
   });
 
   final StoreApi api;
   final CartModel cart;
   final Product product;
+  final AccountController account;
+  final VoidCallback onOpenProfile;
 
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
@@ -25,11 +30,141 @@ class ProductDetailScreen extends StatefulWidget {
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   late Future<Product> _product;
   int _imageIndex = 0;
+  final _commentController = TextEditingController();
+  final List<ProductComment> _newComments = [];
+  bool _sendingComment = false;
+  String? _commentError;
 
   @override
   void initState() {
     super.initState();
     _product = widget.api.fetchProduct(widget.product.slug);
+  }
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitComment(int productId) async {
+    final token = widget.account.accessToken;
+    final text = _commentController.text.trim();
+    if (token == null) {
+      setState(() => _commentError = 'Izoh yozish uchun hisobingizga kiring.');
+      return;
+    }
+    if (text.isEmpty) {
+      setState(() => _commentError = 'Izoh matnini kiriting.');
+      return;
+    }
+    setState(() {
+      _sendingComment = true;
+      _commentError = null;
+    });
+    try {
+      final comment = await widget.api.addProductComment(
+        productId,
+        text,
+        token,
+      );
+      if (mounted) {
+        setState(() {
+          _newComments.insert(0, comment);
+          _commentController.clear();
+        });
+      }
+    } on StoreApiException catch (error) {
+      if (mounted) setState(() => _commentError = error.message);
+    } finally {
+      if (mounted) setState(() => _sendingComment = false);
+    }
+  }
+
+  Widget _comments(Product product) {
+    final comments = product.comments;
+    if (comments == null) {
+      return const Text('Izohlarni ko‘rish uchun serverni yangilash kerak.');
+    }
+    final allComments = [..._newComments, ...comments];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Izohlar',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        AnimatedBuilder(
+          animation: widget.account,
+          builder: (context, _) {
+            if (widget.account.accessToken == null) {
+              return TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onOpenProfile();
+                },
+                child: const Text('Izoh yozish uchun hisobingizga kiring'),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: const ValueKey('product-comment-input'),
+                  controller: _commentController,
+                  enabled: !_sendingComment,
+                  maxLength: 1000,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Izohingiz'),
+                ),
+                FilledButton(
+                  onPressed: _sendingComment
+                      ? null
+                      : () => _submitComment(product.id),
+                  child: Text(
+                    _sendingComment ? 'Yuborilmoqda...' : 'Izoh qoldirish',
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        if (_commentError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _commentError!,
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        const SizedBox(height: 16),
+        if (allComments.isEmpty)
+          const Text('Bu mahsulotga hali izoh qoldirilmagan.')
+        else
+          for (final comment in allComments)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    comment.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    '${comment.createdAt.toLocal().day.toString().padLeft(2, '0')}.'
+                    '${comment.createdAt.toLocal().month.toString().padLeft(2, '0')}.'
+                    '${comment.createdAt.toLocal().year}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(comment.text),
+                ],
+              ),
+            ),
+      ],
+    );
   }
 
   @override
@@ -157,6 +292,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           fontSize: 12,
                         ),
                       ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                      child: _comments(product),
                     ),
                   ],
                 ),

@@ -22,22 +22,16 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _emailController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _passwordConfirmationController = TextEditingController();
   bool _isRegistering = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
     _phoneController.dispose();
-    _emailController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
-    _passwordConfirmationController.dispose();
     super.dispose();
   }
 
@@ -147,21 +141,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 16),
                   if (_isRegistering) ...[
                     _textField(
-                      controller: _nameController,
-                      label: 'Ism va familiya',
-                      validator: _requiredValidator,
-                      textCapitalization: TextCapitalization.words,
-                    ),
-                    _textField(
                       controller: _phoneController,
                       label: 'Telefon raqam',
                       validator: _requiredValidator,
                       keyboardType: TextInputType.phone,
-                    ),
-                    _textField(
-                      controller: _emailController,
-                      label: 'Email (ixtiyoriy)',
-                      keyboardType: TextInputType.emailAddress,
                     ),
                   ],
                   _textField(
@@ -176,20 +159,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     validator: _requiredValidator,
                     obscureText: true,
                   ),
-                  if (_isRegistering)
-                    _textField(
-                      controller: _passwordConfirmationController,
-                      label: 'Parolni tasdiqlang',
-                      validator: (value) {
-                        final requiredError = _requiredValidator(value);
-                        if (requiredError != null) return requiredError;
-                        if (value != _passwordController.text) {
-                          return 'Parollar bir-biriga mos emas.';
-                        }
-                        return null;
-                      },
-                      obscureText: true,
-                    ),
                   const SizedBox(height: 8),
                   FilledButton(
                     onPressed: controller.isLoading ? null : _submit,
@@ -436,12 +405,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!_formKey.currentState!.validate()) return;
     if (_isRegistering) {
       await widget.accountController.register(
-        fullName: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
-        email: _emailController.text.trim(),
         username: _usernameController.text.trim(),
         password: _passwordController.text,
-        passwordConfirmation: _passwordConfirmationController.text,
       );
     } else {
       await widget.accountController.signIn(

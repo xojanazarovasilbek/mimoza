@@ -29,6 +29,7 @@ class Product {
     this.isFeatured = false,
     this.likesCount = 0,
     this.isLiked = false,
+    this.comments,
   });
 
   final int id;
@@ -46,6 +47,7 @@ class Product {
   final bool isFeatured;
   final int likesCount;
   final bool isLiked;
+  final List<ProductComment>? comments;
 
   factory Product.fromJson(Map<String, dynamic> json) {
     final categoryJson = json['category'];
@@ -73,8 +75,45 @@ class Product {
           ? 0
           : _requiredInt(json, 'likes_count'),
       isLiked: json['is_liked'] == true,
+      comments: _comments(json),
     );
   }
+}
+
+class ProductComment {
+  const ProductComment({
+    required this.name,
+    required this.text,
+    required this.createdAt,
+  });
+
+  final String name;
+  final String text;
+  final DateTime createdAt;
+
+  factory ProductComment.fromJson(Map<String, dynamic> json) {
+    final date = DateTime.tryParse(_requiredString(json, 'created_at'));
+    if (date == null) throw const FormatException('Izoh sanasi noto‘g‘ri.');
+    return ProductComment(
+      name: _requiredString(json, 'name'),
+      text: _requiredString(json, 'text'),
+      createdAt: date,
+    );
+  }
+}
+
+List<ProductComment>? _comments(Map<String, dynamic> json) {
+  final value = json['comments'];
+  if (value == null) return null;
+  if (value is! List) throw const FormatException('Izohlar noto‘g‘ri.');
+  return value
+      .map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Izoh noto‘g‘ri.');
+        }
+        return ProductComment.fromJson(item);
+      })
+      .toList(growable: false);
 }
 
 List<String> _imageUrls(Map<String, dynamic> json) {

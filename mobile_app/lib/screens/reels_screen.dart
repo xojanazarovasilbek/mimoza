@@ -205,6 +205,8 @@ class _ReelsScreenState extends State<ReelsScreen> with WidgetsBindingObserver {
           builder: (_) => ProductDetailScreen(
             api: widget.api,
             cart: widget.cart,
+            account: widget.account,
+            onOpenProfile: widget.onOpenProfile,
             product: product,
           ),
         ),

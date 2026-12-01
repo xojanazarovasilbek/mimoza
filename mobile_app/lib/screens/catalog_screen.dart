@@ -2,16 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../models/product.dart';
 import '../services/store_api.dart';
+import '../state/account_controller.dart';
 import '../state/cart_model.dart';
 import '../widgets/product_card.dart';
 import '../widgets/product_image.dart';
 import 'product_detail_screen.dart';
 
 class CatalogScreen extends StatefulWidget {
-  const CatalogScreen({required this.api, required this.cart, super.key});
+  const CatalogScreen({
+    required this.api,
+    required this.cart,
+    required this.account,
+    required this.onOpenProfile,
+    super.key,
+  });
 
   final StoreApi api;
   final CartModel cart;
+  final AccountController account;
+  final VoidCallback onOpenProfile;
 
   @override
   State<CatalogScreen> createState() => _CatalogScreenState();
@@ -209,6 +218,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                         builder: (_) => ProductDetailScreen(
                                           api: widget.api,
                                           cart: widget.cart,
+                                          account: widget.account,
+                                          onOpenProfile: widget.onOpenProfile,
                                           product: product,
                                         ),
                                       ),

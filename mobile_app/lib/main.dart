@@ -213,7 +213,12 @@ class _AppShellState extends State<_AppShell> {
           index: _selectedIndex,
           children: [
             HomeScreen(onOpenCatalog: () => _selectTab(1)),
-            CatalogScreen(api: widget.api, cart: widget.cart),
+            CatalogScreen(
+              api: widget.api,
+              cart: widget.cart,
+              account: widget.account,
+              onOpenProfile: () => _selectTab(4),
+            ),
             ReelsScreen(
               api: widget.api,
               cart: widget.cart,

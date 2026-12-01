@@ -4,9 +4,12 @@ Flutter mobile client for the Mimoza Django storefront. The app has five
 bottom-navigation sections: home, catalog, Reels, cart, and profile. The live
 catalog, category filtering, search, product details, and stock-limited
 in-memory cart are connected. The profile supports customer sign-in and
-registration, stores the expiring access token in platform secure storage, and
-shows the customer's latest 20 orders with their status, five-digit code,
-items, date, and total. Reels displays in-stock products with videos in a
+registration with phone number, username and password, stores the expiring
+access token in platform secure storage, and shows the customer's latest 20
+orders with their status, five-digit code,
+items, date, and total. Product pages show shared website comments and allow
+signed-in customers to add comments. This requires an updated server.
+Reels displays in-stock products with videos in a
 vertical feed. Uploaded videos and HLS playlists play in the app; external
 links ending in `.m3u8`, `.mp4`, `.m4v`, `.webm`, or `.mov` are also played
 in the app. Other external links open in the device's browser or compatible app.
